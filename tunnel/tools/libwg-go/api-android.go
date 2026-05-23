@@ -206,6 +206,33 @@ func wgGetConfig(tunnelHandle int32) *C.char {
 	return C.CString(settings)
 }
 
+// wgGoConfigure applies a UAPI configuration block to a live tunnel
+// without tearing it down. Lets callers do in-place per-peer endpoint
+// swaps ("set\npublic_key=...\nupdate_only=true\nendpoint=NEW\n") that
+// don't restart the WireGuard state machine — no DOWN→UP cycle, no
+// handshake-from-scratch hiccup, no key renegotiation.
+//
+// Without this, wireguard-android only exposes setState(UP/DOWN/cfg),
+// which on a config change does a teardown→reinit internally and drops
+// every peer's session keys. That makes direct-path promotion (changing
+// just one peer's endpoint) cost a multi-second tunnel pause for all
+// peers, which is the user-visible problem we're solving.
+//
+// Returns 0 on success, -1 on error (unknown handle or IpcSet refused
+// the payload — typically malformed UAPI syntax).
+//
+//export wgGoConfigure
+func wgGoConfigure(tunnelHandle int32, settings string) int32 {
+	handle, ok := tunnelHandles[tunnelHandle]
+	if !ok {
+		return -1
+	}
+	if err := handle.device.IpcSet(settings); err != nil {
+		return -1
+	}
+	return 0
+}
+
 //export wgVersion
 func wgVersion() *C.char {
 	info, ok := debug.ReadBuildInfo()

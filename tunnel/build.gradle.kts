@@ -12,7 +12,10 @@ plugins {
 }
 
 android {
-    compileSdk = 36
+    // Fluxnet fork: 35 to match fluxnet/android. Upstream is 36 but our
+    // app is on AGP 8.4 / compileSdk 35 and a bump there is its own
+    // change. The wgGoConfigure surface doesn't need API 36 anyway.
+    compileSdk = 35
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
@@ -137,7 +140,10 @@ tasks.register<Zip>("zipReleasePublication") {
     into("${mavenGroupPath}/${mavenArtifactId}/${mavenVersion}")
 }
 
-signing {
-    useGpgCmd()
-    sign(publishing.publications)
-}
+// Fluxnet fork: skip GPG signing entirely. We publish to mavenLocal
+// for our own app to consume — there's no Sonatype upload from this
+// tree. Re-enable if/when we hand this back upstream.
+// signing {
+//     useGpgCmd()
+//     sign(publishing.publications)
+// }

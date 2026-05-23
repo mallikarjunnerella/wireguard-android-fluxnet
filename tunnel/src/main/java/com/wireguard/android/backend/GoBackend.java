@@ -79,6 +79,8 @@ public final class GoBackend implements Backend {
 
     private static native int wgTurnOn(String ifName, int tunFd, String settings);
 
+    private static native int wgGoConfigure(int handle, String settings);
+
     private static native String wgVersion();
 
     /**
@@ -202,6 +204,39 @@ public final class GoBackend implements Backend {
     @Override
     public boolean isLockdownEnabled() throws ExecutionException, InterruptedException, TimeoutException {
         return vpnService.get(0, TimeUnit.NANOSECONDS).isLockdownEnabled();
+    }
+
+    /**
+     * Apply a raw UAPI configuration block to the currently-running tunnel
+     * without restarting it.
+     * <p>
+     * The {@code uapi} payload is the same wire format wireguard-go's
+     * {@code IpcSet} accepts — a newline-separated stream of key=value
+     * lines, where each {@code public_key=...} starts a per-peer block.
+     * The most useful combination for direct-path promotion is:
+     * <pre>
+     *   public_key=&lt;peer-pubkey-base64&gt;
+     *   update_only=true
+     *   endpoint=&lt;new-host&gt;:&lt;new-port&gt;
+     * </pre>
+     * which swaps that one peer's endpoint without touching anything
+     * else, no DOWN→UP cycle, no rehandshake from scratch for unrelated
+     * peers.
+     *
+     * @param tunnel must be the tunnel currently up via {@link #setState}.
+     * @param uapi   newline-separated UAPI command block. Empty / null
+     *               throws — callers should not call this with no work.
+     * @throws Exception if no tunnel is up, the supplied tunnel doesn't
+     *                   match the active one, or wireguard-go's IpcSet
+     *                   rejects the payload (typically malformed UAPI).
+     */
+    public void applyUapi(final Tunnel tunnel, final String uapi) throws Exception {
+        if (tunnel != currentTunnel || currentTunnelHandle == -1)
+            throw new IllegalStateException("Tunnel is not up");
+        if (uapi == null || uapi.isEmpty())
+            throw new IllegalArgumentException("Empty UAPI payload");
+        if (wgGoConfigure(currentTunnelHandle, uapi) != 0)
+            throw new BackendException(Reason.GO_ACTIVATION_ERROR_CODE, -1);
     }
 
     /**
